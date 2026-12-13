@@ -1,38 +1,44 @@
 # GDALPolygonize vs Contrek — Multiclass Benchmark
 
-This benchmark compares **Contrek** and **GDALPolygonize** when extracting polygons for **all raster classes in a single run**. Unlike the [single-class benchmark](gdalpolygonize_vs_contrek.md), these tests use real land-cover GeoTIFFs and retain the source pixel values as polygon classes.
+This benchmark compares **Contrek** and **GDALPolygonize** when extracting polygons for all raster classes in a single run.
 
-Contrek uses a stripe-based, progressive contour extraction and merging pipeline. The goal is not to replace GDAL's broader geospatial functionality, but to evaluate polygonization speed and peak memory usage on large classified rasters.
-
+Contrek uses a stripe-based, progressive contour extraction and merging pipeline. Both implementations write their results directly to PostGIS, allowing performance measurements and independent topological validation on large classified rasters.
 
 ## Test configuration
 
 - **Input:** single-band, byte-valued, classified GeoTIFFs (including palette-indexed rasters).
-- **Classes:** all pixel values, rather than a single selected class.
-- **Connectivity:** 8-connected in both implementations (`8CONNECTED=8` for GDAL).
-- **GDAL version:** 3.11.4
-- **Contrek version:** 1.4.8
-- **Contrek:** `multiclass: true`, stripe height **200 pixels**; adjacent stripes share the required boundary row.
-- **Output:** GeoJSON polygons with class values and holes.
-- **Timing:** wall-clock execution time, in seconds.
-- **Memory:** peak resident memory, in MB.
+- **Classes:** all source pixel values.
+- **Connectivity:** 4 or 8 in both implementations. On connectivity 4 Contrek uses `topology: :planar`.
+- **GDAL version:** 3.11.4.
+- **Contrek:** `multiclass: true`, stripe height of 200 pixels.
+- **Output:** PostGIS polygons with class values and holes.
+- **Timing:** wall-clock execution time, including output writing.
+- **Memory:** peak resident memory of each benchmark process, excluding the PostgreSQL server.
 
-## Run the benchmarks
+## Docker setup
+
+From the project root directory, run:
 
 ```bash
-# Build the image using Docker Compose
 sudo docker compose build test
-
-# Run and enter the container shell
 sudo docker compose run test
 ```
+
+The PostgreSQL/PostGIS service is automatically started by Docker Compose.
+
+By default, PostgreSQL stores its data in `./tmp/postgis`. For large datasets, a different storage location can be configured by creating a `.env` file in the project root:
+
+```dotenv
+POSTGIS_DATA_PATH=/path/to/postgis
+```
+
+Polygon data and spatial indexes may require substantial disk space.
 
 ## Download the datasets
 
 From the project root directory, run:
 
 ```bash
-# cd into images root directory
 cd images
 
 # ESA WorldCover 2021 v200 — Italy (36,000 × 36,000)
@@ -41,23 +47,18 @@ wget -c 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_
 # ESA WorldCover 2021 v200 — Amazon (36,000 × 36,000)
 wget -c 'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_S03W060_Map.tif'
 
-# NOAA C-CAP 2021 — full CONUS source raster (154,951 x 97,470 about 15.1 Gpx)
+# NOAA C-CAP 2021 — full CONUS raster (154,951 × 97,470)
 wget -c 'https://ocmgeodatastor1.blob.core.windows.net/ccap/bulk_download/C-CAP_Regional_30-meter_Data/C-CAP_Regional_Land_Cover_Classification/CONUS/conus_2021_ccap_landcover.tif'
 ```
-Data sources
-ESA WorldCover: https://esa-worldcover.org/en/data-access  
-NOAA C-CAP: https://coast.noaa.gov/digitalcoast/data/ccapregional.html
 
-Check the raster dimensions and bands before running:
+Data sources:
 
-```bash
-gdalinfo ESA_WorldCover_10m_2021_v200_N42E009_Map.tif
-gdalinfo ESA_WorldCover_10m_2021_v200_S03W060_Map.tif
-gdalinfo conus_2021_ccap_landcover.tif
-```
+- ESA WorldCover: https://esa-worldcover.org/en/data-access
+- NOAA C-CAP: https://coast.noaa.gov/digitalcoast/data/ccapregional.html
 
-Build the benchmark executable **gdal_test_multiclass.cpp** from the test directory.
-From the project root directory, run:
+## Build the benchmark
+
+From the project root directory:
 
 ```bash
 cd test
@@ -71,108 +72,52 @@ Or, if the project is already built:
 ```bash
 cd test/build
 make -j
-./gdal_test_multiclass --help
 ```
 
-## Run benchmarks
+## Run the benchmarks
 
-The following commands polygonize **all source band values** with 8-connectivity. The `class_id` field stores the original raster class value. From the project root directory, run:
+From the `test/build` directory:
 
 ```bash
-cd test
-./cpp_test.sh
-cd build
-# for Italy
-./gdal_test_multiclass --image ESA_WorldCover_10m_2021_v200_N42E009_Map.tif
-# or for Amazon
-./gdal_test_multiclass --image ESA_WorldCover_10m_2021_v200_S03W060_Map.tif
-# or, for the much larger CONUS dataset (~15.1 billion pixels)
-./gdal_test_multiclass --image conus_2021_ccap_landcover.tif
+# Italy
+./gdal_test_multiclass --image ESA_WorldCover_10m_2021_v200_N42E009_Map.tif --connectivity 4 --stripe-height 200
+
+# Amazon
+./gdal_test_multiclass --image ESA_WorldCover_10m_2021_v200_S03W060_Map.tif --connectivity 4 --stripe-height 200
+
+# Full CONUS (~15.1 billion pixels)
+./gdal_test_multiclass --image conus_2021_ccap_landcover.tif --connectivity 4 --stripe-height 200
 ```
 
-The executable generates an HTML report named **cpp_geojson_benchmark_results.html** and two geojson files, one for Contrek and one for GDAL.
-**Note:** The full CONUS benchmark takes approximately 90 minutes to complete, as it runs both Contrek and GDAL on a 15-billion-pixel raster.
+Use `--connectivity 8` to run the same benchmarks with 8-connectivity.
 
+The executable generates an HTML performance report named `cpp_postgis_benchmark_results.html` and stores the polygons in two PostGIS tables:
 
-## Performance results (AMD Ryzen 7 3700X 8 cores / 16 threads, 3.6 GHz)
+- `contrek_polygons`
+- `gdal_polygons`
 
-The generated HTML report is available **[HERE](https://runout77.github.io/test_contrek/cpp_geojson_benchmark_results_multiclass.html)**
+Both tables contain polygon geometries in raster pixel coordinates and their original raster class values. Each complete benchmark replaces both tables. Run the validation before starting another benchmark.
 
+## Topological validation
 
-## Small-raster topology validation
+The `compare_postgis.py` script performs an independent topological comparison using PostGIS.
 
-A small crop makes it practical to inspect individual polygons, holes and diagonal connections. The following command creates a **360 × 360 pixel GeoTIFF** from the downloaded WorldCover tile:
-From the project root directory, run:
+From the `test` directory, run:
 
 ```bash
-cd images/
-gdal_translate -of GTiff \
-  -projwin 10.235 44.085 10.265 44.055 \
-  ESA_WorldCover_10m_2021_v200_N42E009_Map.tif \
-  apuane_debug.tif
-
-gdalinfo apuane_debug.tif
-cd ../test
-./cpp_test.sh
-cd build
-./gdal_test_multiclass --image apuane_debug.tif
+python3 compare_postgis.py --report comparison.json
 ```
 
-Both implementations produced 443 exterior polygons and 280 holes across 6 raster classes.
-After transforming GDAL's georeferenced coordinates back to pixel coordinates, all 443 polygons were found to be topologically equivalent, including their holes. Shapely flagged the same 48 geometries as invalid in both outputs.
+The comparison checks exterior polygon and interior ring counts, geometry validity, raster class values, topological equivalence (`ST_Equals`) and geometry multiplicity.
 
+All polygons are checked in both directions, independently of polygon order, ring orientation and starting vertices. No geometric tolerance, simplification or sampling is applied.
 
-## GeoJSON Output Validation
-
-The generated GeoJSON can be validated using GDAL's `ogrinfo` utility. For example if you got contrek_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson.
+Validation runs in batches of 100,000 polygons by default. The batch size can be changed with `--batch-size`. An interrupted validation (CTRL-C)can be resumed using:
 
 ```bash
-ogrinfo --config OGR_GEOJSON_MAX_OBJ_SIZE 0 \
-  -ro -so -al \
-  contrek_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson
+python3 compare_postgis.py --report comparison.json --resume
 ```
 
-The `OGR_GEOJSON_MAX_OBJ_SIZE=0` option disables GDAL's default maximum object size limit. This is necessary when processing large rasters that may produce very large individual polygons.
+The database tables must remain unchanged between validation sessions.
 
-
-
-## GeoJSON Output Comparison
-
-Compare Contrek and GDAL outputs and generate a detailed discrepancy report.
-For example run this after have run test on ESA_WorldCover_10m_2021_v200_S03W060_Map.tif
-
-```bash
-python3 compare_geojson_memory.py \
-  build/contrek_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson \
-  build/gdal_multiclass_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson \
-  --report comparison
-```
-
-Outputs:
-- `comparison.txt` — summary and discrepancies.
-- `comparison.json` — structured results.
-
-The comparison ignores feature order, ring orientation, and starting vertices. No external Python dependencies required.
-
-For a more thorough topological comparison, install Shapely and Rasterio:
-
-```bash
-apt update
-apt install python3.12-venv
-rm -rf .venv
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install shapely rasterio
-```
-Then run:
-
-```bash
-python3 compare_geojson_topology.py \
-  build/contrek_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson \
-  build/gdal_multiclass_ESA_WorldCover_10m_2021_v200_S03W060_Map.tif.geojson \
-  --raster ../images/ESA_WorldCover_10m_2021_v200_S03W060_Map.tif \
-  --report comparison
-```
-
-On the 1.3-billion-pixel Amazon dataset, **351,856 out of 351,857 polygons (99.99972%)** matched topologically between Contrek and GDAL.
-Both produced exactly the same number of polygons (351,857), holes (286,500), and polygons per class. The single remaining discrepancy involved a polygon invalid in both outputs.
+Contrek passed exhaustive bidirectional topology validation against GDAL on all three datasets (Amazon, Italy and CONUS), achieving 100% topological equivalence across 123,911,640 polygons, with zero invalid geometries, zero missing polygons and zero multiplicity mismatches.

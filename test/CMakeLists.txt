@@ -74,6 +74,7 @@ target_link_libraries(test_opencv_multithread_streaming PRIVATE ${COMMON_LIBS})
 # GDAL Test
 # =================================================================
 find_package(GDAL REQUIRED)
+find_package(PostgreSQL REQUIRED)
 find_package(TIFF REQUIRED)
 find_library(GEOTIFF_LIBRARY NAMES geotiff REQUIRED)
 if(GDAL_FOUND)
@@ -104,4 +105,5 @@ target_link_libraries(gdal_test_multiclass PRIVATE
     ${GDAL_LIBRARIES}
     TIFF::TIFF
     ${GEOTIFF_LIBRARY}
+    PostgreSQL::PostgreSQL
 )

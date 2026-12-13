@@ -6,4 +6,27 @@ services:
       dockerfile: ./DockerFile
     volumes:
       - .:/app
+    environment:
+      PGHOST: postgis
+      PGPORT: 5432
+      PGDATABASE: benchmark
+      PGUSER: contrek
+      PGPASSWORD: contrek
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+  postgis:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: benchmark
+      POSTGRES_USER: contrek
+      POSTGRES_PASSWORD: contrek
+    volumes:
+      - ${POSTGIS_DATA_PATH:-./tmp/postgis}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U contrek -d benchmark"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 

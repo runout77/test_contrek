@@ -16,3 +16,5 @@ images/*
 !images/test_20480x20480.png
 !images/test_40960x40960.png
 !images/test_4096x4096.png
+/.env
+/tmp/

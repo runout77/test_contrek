@@ -34,6 +34,9 @@ RUN apt-get update && apt-get install -y \
     curl \
     unzip \
     time \
+    libpq-dev \
+    postgresql-client \
+    python3-psycopg2 \
     && rm -rf /var/lib/apt/lists/*
 
 # Pin GDAL runtime and C++ development headers to the benchmarked release.
