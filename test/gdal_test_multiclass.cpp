@@ -230,9 +230,6 @@ ProcessResult* stream_progressive_tiff_image(const std::string& filepath, const 
   ProcessResult* merged_result = nullptr;
 
   Options varguments = {
-    //{"unsafe_mode", true},
-    {"topology", Identifier{"planar"}},
-    {"return_exverted_points", true},
     {"compress", Options{
       {"linear", true},
       {"uniq", true},
