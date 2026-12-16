@@ -252,7 +252,6 @@ ProcessResult* stream_progressive_tiff_image(const std::string& filepath, const 
 
   // allocates stripe buffer
   RawBitmap stripe_bitmap(source.width(), stripe_height);
-  RGBNotMatcher not_matcher(-1);
 
   std::vector<char> buffer(4 * 1024 * 1024);
   std::ofstream shared_stream;
@@ -298,7 +297,7 @@ ProcessResult* stream_progressive_tiff_image(const std::string& filepath, const 
         }},
       };
 
-      VerticalPolygonFinder polygon_finder(&bitmap, &not_matcher, nullptr, finder_options);
+      VerticalPolygonFinder polygon_finder(&bitmap, nullptr, nullptr, finder_options);
       std::unique_ptr<ProcessResult> result(polygon_finder.process_info());
 
       if (result) {

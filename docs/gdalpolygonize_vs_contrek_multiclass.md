@@ -166,3 +166,85 @@ python3 compare_geojson_topology.py \
 ```
 
 to get two files, `comparison.txt` (summary and discrepancies) and `comparison.json` (structured results).
+
+## How it works
+
+Read the comments, the code is incomplete, see the whole source in te repo (gdal_test_multiclass.cpp)
+
+```cpp
+ProcessResult* merged_result = nullptr;
+  Options varguments = {
+    {"compress", Options{
+      {"linear", true},
+      {"uniq", true},
+    }},
+  };
+
+  // Initilize a TIFF reader
+  std::unique_ptr<RasterSource> source_ptr;
+  source_ptr = std::make_unique<TiffSource>(filepath, true);
+  RasterSource& source = *source_ptr;
+
+  // Initialize the raster streamer
+  RasterStreamer streamer(source, stripe_height);
+
+  // Allocate the stripe buffer
+  RawBitmap stripe_bitmap(source.width(), stripe_height);
+  // This is the database writer
+  std::unique_ptr<PgPolygonWriter> writer;
+  // This is the merger which extracts polygons from the current stripe and merges
+  // them with the pending ones
+  std::unique_ptr<StreamingMerger> vmerger;
+  
+  writer = std::make_unique<PgPolygonWriter>();
+  // This callback is invoked whenever polygons are ready to be written to the database.
+  // These polygons are fully resolved and cannot be affected by subsequent stripe merging.
+  vmerger = std::make_unique<CallbackStreamingMerger>(0, varguments,
+    [&](const std::list<Polygon>& polygons) { writer->write(polygons); });
+
+  // Stripes processing main loop
+  try {
+    uint32_t processed_rows = 0;
+    bool first = true;
+    int stripe_count = 0;
+
+    streamer.each(stripe_bitmap, [&](Bitmap& bitmap, uint32_t buffer_rows, std::size_t, std::size_t) {
+      Options finder_options = {
+        {"processing_height", static_cast<int>(buffer_rows)},
+        {"versus", Identifier{"a"}},
+        {"bounds", true},
+        {"multiclass", true},
+        {"topology", Identifier{"planar"}},
+        {"return_exverted_points", true},
+        {"connectivity", connectivity},
+        {"compress", Options{
+          {"linear", true},
+          {"uniq", true},
+        }},
+      };
+      // This is a finder which extracts polygons from the current stripe. Read documentation for
+      // the explanation of the options.
+      VerticalPolygonFinder polygon_finder(&bitmap, nullptr, nullptr, finder_options);
+      std::unique_ptr<ProcessResult> result(polygon_finder.process_info());
+
+      // thre result contains the stripe polygons
+      if (result) {
+        result->polygons.sort([](const Polygon& a, const Polygon& b) {
+          if (a.bounds.min_y != b.bounds.min_y) return a.bounds.min_y < b.bounds.min_y;
+          return a.bounds.min_x < b.bounds.min_x;
+        });
+        std::cout << "stripe " << stripe_count << ": found polygons " << result->groups << std::endl;
+        processed_rows += buffer_rows - (first ? 0 : RasterStreamer::OVERLAP);
+        // this acts the merging of the polygons in the current stripe with the other pending
+        vmerger->add_tile(*result, processed_rows == source.height());
+      }
+      stripe_count++;
+      first = false;
+    });
+
+    merged_result = vmerger->process_info();
+    writer->finish();
+    std::cout << "total found polygons " << merged_result->groups << std::endl;
+
+  } 
+```
