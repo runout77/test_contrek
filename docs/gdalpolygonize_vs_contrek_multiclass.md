@@ -169,7 +169,7 @@ to get two files, `comparison.txt` (summary and discrepancies) and `comparison.j
 
 ## How it works
 
-Read the comments, the code is incomplete, see the whole source in te repo (gdal_test_multiclass.cpp)
+This is the relevant part of the code (whole source in the repo, gdal_test_multiclass.cpp)
 
 ```cpp
 ProcessResult* merged_result = nullptr;
@@ -222,12 +222,12 @@ ProcessResult* merged_result = nullptr;
           {"uniq", true},
         }},
       };
-      // This is a finder which extracts polygons from the current stripe. Read documentation for
+      // This is the finder which extracts polygons from the current stripe. Read documentation for
       // the explanation of the options.
       VerticalPolygonFinder polygon_finder(&bitmap, nullptr, nullptr, finder_options);
       std::unique_ptr<ProcessResult> result(polygon_finder.process_info());
 
-      // thre result contains the stripe polygons
+      // the result contains current stripe polygons
       if (result) {
         result->polygons.sort([](const Polygon& a, const Polygon& b) {
           if (a.bounds.min_y != b.bounds.min_y) return a.bounds.min_y < b.bounds.min_y;
@@ -235,7 +235,7 @@ ProcessResult* merged_result = nullptr;
         });
         std::cout << "stripe " << stripe_count << ": found polygons " << result->groups << std::endl;
         processed_rows += buffer_rows - (first ? 0 : RasterStreamer::OVERLAP);
-        // this acts the merging of the polygons in the current stripe with the other pending
+        // this acts the merging of the current stripe polygons with the other pending
         vmerger->add_tile(*result, processed_rows == source.height());
       }
       stripe_count++;
