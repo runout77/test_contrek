@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Contrek/GDAL GeoJSON using raster-grid coordinates and GEOS topology.
+"""Compare Contrek and another engine’s GeoJSON using raster-grid coordinates and GEOS topology.
 
 Requires: pip install shapely
 Optional for --raster: pip install rasterio
@@ -120,6 +120,8 @@ def main():
     ap.add_argument('--report', default='comparison')
     ap.add_argument('--examples', type=int, default=20)
     args = ap.parse_args()
+    labels = [Path(p).stem.split('_', 1)[0].upper()
+              for p in (args.contrek, args.gdal)]
     if args.examples < 0:
         ap.error('--examples must be >= 0')
     try:
@@ -145,14 +147,14 @@ def main():
         stats = [dict(features=0, parts=0, holes=0, invalid=0, classes=Counter()),
                  dict(features=0, parts=0, holes=0, invalid=0, classes=Counter())]
         for side, (features, key) in enumerate(((af, ak), (bf, bk))):
-            print(f'Processing {"Contrek" if side == 0 else "GDAL"}: {len(features):,} features', flush=True)
+            print(f'Processing {labels[side]}: {len(features):,} features', flush=True)
             for i, feature in enumerate(features, 1):
                 try:
                     cls = cls_value((feature.get('properties') or {})[key], side == 0 and not args.raw_contrek_class)
                     geoms = polygons(feature, grid)
                     bucket_key = (str(cls), bbox_key(geoms))
                 except (KeyError, ValueError, TypeError, IndexError) as e:
-                    raise ValueError(f'{"Contrek" if side == 0 else "GDAL"} feature #{i}: {e}') from e
+                    raise ValueError(f'{labels[side]} feature #{i}: {e}') from e
                 s = stats[side]
                 s['features'] += 1
                 s['parts'] += len(geoms)
@@ -195,18 +197,18 @@ def main():
         prefix = Path(args.report)
         prefix.parent.mkdir(parents=True, exist_ok=True)
         prefix.with_suffix('.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
-        lines = ['CONTREK vs GDAL — RASTER GRID TOPOLOGICAL COMPARISON', '='*60,
+        lines = [f'{labels[0]} vs {labels[1]} — RASTER GRID TOPOLOGICAL COMPARISON', '='*60,
                  f'Status: {status}', f'Grid: {grid}',
                  f'Features: {len(af):,} / {len(bf):,}',
                  f'Polygons: {stats[0]["parts"]:,} / {stats[1]["parts"]:,}',
                  f'Holes: {stats[0]["holes"]:,} / {stats[1]["holes"]:,}',
                  f'Invalid polygons: {stats[0]["invalid"]:,} / {stats[1]["invalid"]:,}',
                  f'Matching: {matched:,} ({summary["matching_percent"]}%)',
-                 f'Only Contrek: {missing_c:,}', f'Only GDAL: {missing_g:,}',
+                 f'Only {labels[0]}: {missing_c:,}', f'Only {labels[1]}: {missing_g:,}',
                  f'Class counts identical: {summary["same_class_counts"]}', '',
                  'UNMATCHED EXAMPLES', '-'*60]
         for ex in mismatches:
-            lines.append(f'Contrek #{ex["contrek_feature"]}, class={ex["class"]}, bbox(px)={ex["pixel_bbox"]}, GDAL candidates={ex["gdal_candidates"]}, valid={ex["contrek_valid"]}')
+            lines.append(f'{labels[0]} #{ex["contrek_feature"]}, class={ex["class"]}, bbox(px)={ex["pixel_bbox"]}, {labels[1]} candidates={ex["gdal_candidates"]}, valid={ex["contrek_valid"]}')
         lines += ['', 'NOTE: Equals checks coordinate-set equality on raster-grid polygons, including invalid geometries where GEOS can evaluate them.',
                   'NOTE: Different polygon partitioning may require a separate union-based comparison.']
         prefix.with_suffix('.txt').write_text('\n'.join(lines)+'\n', encoding='utf-8')

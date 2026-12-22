@@ -9,6 +9,7 @@
 
 ### Benchmarks
 - **[ <u>NEW</u> ]** [GDALPolygonize vs Contrek MULTICLASS Benchmark](docs/gdalpolygonize_vs_contrek_multiclass.md)
+- **[ <u>NEW</u> ]** [Terrio Polygonize vs Contrek MULTICLASS Benchmark](docs/terrio_vs_contrek_multiclass.md)
 - [GDALPolygonize vs Contrek Singleclass Benchmark](docs/gdalpolygonize_vs_contrek.md)
 - [OpenCV Python vs Contrek Ruby comparison](docs/opencv_python_vs_contrek_ruby.md)
 - [OpenCV Python vs Contrek Python comparison](docs/opencv_vs_contrek_python.md)

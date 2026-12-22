@@ -107,3 +107,19 @@ target_link_libraries(gdal_test_multiclass PRIVATE
     ${GEOTIFF_LIBRARY}
     PostgreSQL::PostgreSQL
 )
+
+# =================================================================
+# Terrio Test
+# =================================================================
+add_executable(terrio_test_multiclass terrio_test_multiclass.cpp)
+target_include_directories(terrio_test_multiclass PRIVATE
+    ${OpenCV_INCLUDE_DIRS}
+    ${GDAL_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_SOURCE_DIR}/contrek_core
+)
+target_link_libraries(terrio_test_multiclass PRIVATE
+    ${COMMON_LIBS}
+    ${GDAL_LIBRARIES}
+    TIFF::TIFF
+    ${GEOTIFF_LIBRARY}
+)

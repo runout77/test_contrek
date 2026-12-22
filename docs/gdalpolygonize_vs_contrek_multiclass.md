@@ -148,10 +148,10 @@ The `compare_geojson_topology.py` script compares geometries on the integer rast
 Install Shapely and Rasterio:
 
 ```bash
-apt update
-apt install python3.12-venv
-python3 -m venv .venv
-source .venv/bin/activate
+apt update && \
+apt install -y python3.12-venv && \
+python3 -m venv .venv && \
+source .venv/bin/activate && \
 python -m pip install shapely rasterio
 ```
 
